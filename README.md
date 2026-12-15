@@ -1,36 +1,65 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Road to Zero
 
-## Getting Started
+Public ledger for one person's student loans. People can record a gift, a favor, or general support toward the balance. The outstanding balance changes only when a verified snapshot is saved.
 
-First, run the development server:
+The repository is `student-boned`. The product name is Road to Zero.
+
+## Run it
+
+Node.js 22.12 or newer is required. Next.js 16 and ESLint 10 do not run on older 22.x releases.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. In local development the borrower access code is `road-to-zero` unless `BORROWER_ACCESS_CODE` is set. Contributors do not sign in.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Without Supabase environment variables, the ledger is stored in `.data/store.json`. That file is for local development. Set the Supabase variables below before deploying.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test
+npm run lint
+npm run build
+npm run test:e2e
+```
 
-## Learn More
+End-to-end tests need a production build first. They start the app on port 3100.
 
-To learn more about Next.js, take a look at the following resources:
+## Architecture
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `src/domain` holds money, progress, and the contribution lifecycle. Amounts are integer cents.
+- `src/application` is the service layer. React components and route handlers do not decide financial transitions.
+- `src/data` is the repository boundary. The file store and the Supabase store implement the same interface.
+- `src/integrations/loans` is the loan-data provider boundary: manual entry, a mock, and a Spinwheel scaffold.
+- `src/integrations/payments` is a separate payment boundary. Collecting money, submitting a servicer payment, confirmation, and reconciliation are different events.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+A recorded contribution does not reduce the public balance. Marking it received means the borrower attests the funds arrived. It is not a servicer posting.
 
-## Deploy on Vercel
+## Providers
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`LOAN_PROVIDER` is `manual` by default. Manual entry is the working path. `mock` simulates interest, payments, and failures for development. `spinwheel` stays disabled until `SPINWHEEL_ENABLED=true` and an API key are set.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The Spinwheel client only calls operations checked against the public docs:
+
+- `GET /v1/users` for a student-loan profile
+- documented use-of-funds and payment request shapes, which are not sent
+
+Balance units, the student-loan refresh body, payoff amount fields, and webhook signatures were not verified, so those calls throw instead of guessing. The app does not store servicer logins or account numbers, and it does not scrape Aidvantage.
+
+`PAYMENT_PROVIDER` defaults to `disabled`. Card checkout is not turned on. The payment specification stopped at the sentence about a future Stripe processor, so there is no live Stripe integration. `mock` exercises the event sequence in tests.
+
+## Supabase
+
+Apply `supabase/migrations/20261213000000_init.sql`. Set:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+```
+
+The service role key stays on the server. For Supabase Auth, set `AUTH_MODE=supabase` and sign in with the borrower email and password. The first successful sign-in links that user to the single borrower row.
+
+On HTTPS, the access-code cookie is marked secure when `x-forwarded-proto` is `https`. Set `NEXT_PUBLIC_APP_URL` so QR codes use the public origin.
+# student-groans
